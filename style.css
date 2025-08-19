@@ -1,0 +1,62 @@
+body {
+  margin: 0; padding: 0;
+  font-family: 'Trebuchet MS', sans-serif;
+  text-align: center;
+  background-size: cover;
+  background-position: center;
+  color: #fff;
+}
+.page {
+  display: none;
+  padding: 20px;
+  min-height: 100vh;
+  background-image: url('https://i.postimg.cc/0QsSk3Q4/b8643190225daf26.jpg');
+  background-size: cover;
+  background-position: center;
+  text-shadow: 1px 1px 4px black;
+}
+#page1 {
+  background: black;
+  background-image: none;
+}
+.active { display: block; }
+button {
+  padding: 12px 25px;
+  font-size: 18px;
+  cursor: pointer;
+  border: none;
+  border-radius: 25px;
+  background: linear-gradient(45deg, #ff5f6d, #ffc371);
+  color: white;
+  font-weight: bold;
+  transition: transform 0.2s ease, background 0.3s ease;
+  margin: 8px;
+}
+button:hover {
+  transform: scale(1.05);
+  background: linear-gradient(45deg, #ffc371, #ff5f6d);
+}
+input, select, textarea {
+  padding: 10px;
+  margin: 10px 0;
+  font-size: 16px;
+  border-radius: 8px;
+  border: none;
+  width: 60%;
+  max-width: 300px;
+}
+h1, h3 {
+  text-shadow: 2px 2px 5px rgba(0,0,0,0.7);
+}
+.question {
+  margin: 15px 0;
+  padding: 10px;
+  background: rgba(0,0,0,0.5);
+  border-radius: 10px;
+}
+#timer {
+  font-size: 24px;
+  font-weight: bold;
+  margin-bottom: 15px;
+  color: #ffd700;
+}

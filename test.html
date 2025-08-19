@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>Quiz App (Supabase Auth)</title>
+  <style>
+    .page { display:none; }
+    .page.active { display:block; }
+    button { margin:5px; padding:6px 12px; }
+    input, select { margin:5px; padding:6px; }
+  </style>
+  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- หน้าเลือกบทบาท -->
+  <div id="page2" class="page active">
+      <img src="https://i.postimg.cc/zvrh0QKN/Red-and-Yellow-Illustrative-Group-Project-Presentation.gif" style="max-width:90%; border-radius:15px; margin-top:50px;"><br><br>
+
+    <h2>เลือกบทบาท</h2>
+    <button onclick="selectRole('teacher')">👩‍🏫 ครู</button>
+    <button onclick="selectRole('student')">👨‍🎓 นักเรียน</button>
+  </div>
+
+  <!-- หน้า login/register ครู -->
+  <div id="teacherLogin" class="page">
+    <h2>เข้าสู่ระบบครู</h2>
+    <input id="teacherEmail" type="email" placeholder="อีเมล"><br>
+    <input id="teacherPass" type="password" placeholder="รหัสผ่าน"><br>
+    <button onclick="loginTeacher()">เข้าสู่ระบบ</button>
+    <button onclick="registerTeacher()">สมัครใหม่</button><br>
+    <button onclick="goToPage('page2')">⬅ กลับ</button>
+  </div>
+
+  <!-- หน้าครู: จัดการข้อสอบ -->
+  <div id="teacherQuiz" class="page">
+    <h2>จัดการข้อสอบ</h2>
+    <button onclick="logoutTeacher()">🚪 ออกจากระบบ</button>
+    <h3>เพิ่มข้อสอบ</h3>
+    <input id="quizQuestion" placeholder="คำถาม"><br>
+    <input id="opt1" placeholder="ตัวเลือก 1"><br>
+    <input id="opt2" placeholder="ตัวเลือก 2"><br>
+    <input id="opt3" placeholder="ตัวเลือก 3"><br>
+    <input id="opt4" placeholder="ตัวเลือก 4"><br>
+    <select id="correctAns">
+      <option value="0">-- คำตอบที่ถูก --</option>
+      <option value="1">1</option><option value="2">2</option>
+      <option value="3">3</option><option value="4">4</option>
+    </select><br>
+    <input id="timeLimit" type="number" placeholder="เวลาจำกัด (วินาที)"><br>
+    <textarea id="quizExplanation" placeholder="คำอธิบาย"></textarea><br>
+    <button onclick="saveQuiz()">บันทึกคำถาม</button>
+
+    <h3>ข้อสอบที่สร้างไว้</h3>
+    <div id="quizList"></div>
+
+    <h3>คะแนนนักเรียน</h3>
+    <button onclick="renderScoresPage()">📊 ดูคะแนน</button>
+    <div id="scoresList"></div>
+  </div>
+
+  <!-- หน้านักเรียน: กรอกชื่อ -->
+  <div id="studentNamePage" class="page">
+    <h2>เข้าสู่การสอบ</h2>
+    <input id="studentName" placeholder="ชื่อนักเรียน"><br>
+    <select id="chooseTeacher"></select><br>
+    <button onclick="startQuiz()">เริ่มทำข้อสอบ</button>
+    <button onclick="goToPage('page2')">⬅ กลับ</button>
+  </div>
+
+  <!-- หน้านักเรียน: ทำข้อสอบ -->
+  <div id="studentQuiz" class="page">
+    <h2>ทำข้อสอบ</h2>
+    <div id="studentQuestions"></div>
+  </div>
+
+<script>
+const SUPABASE_URL = "https://rttczrlslmqtukjvzxrx.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0dGN6cmxzbG1xdHVranZ6eHJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTU1MjM5NDAsImV4cCI6MjA3MTA5OTk0MH0.2-oWCJwTlhwWeH_l-RifwNlm1EAPVV9Olqd9J2GragA";
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// state
+let currentTeacher=null, currentStudent=null, currentTeacherForStudent=null;
+let quizzesCache=[], quizTimer=null, timerCountdown=0, currentQIndex=0, studentAnswers=[];
+
+function goToPage(id){
+  document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  if(id==="studentNamePage") loadTeachers();
+  if(id==="teacherQuiz") loadTeacherQuizzes();
+}
+
+function selectRole(role){
+  if(role==="teacher") goToPage("teacherLogin");
+  else goToPage("studentNamePage");
+}
+
+// สมัครครู
+async function registerTeacher() {
+  const email = document.getElementById("teacherEmail").value.trim();
+  const pass = document.getElementById("teacherPass").value.trim();
+
+  if (!email || !pass) { alert("กรอกอีเมลและรหัสผ่าน"); return; }
+
+  // สมัคร Supabase Auth
+  const { data, error } = await supabase.auth.signUp({ email, password: pass });
+  if (error) { alert("สมัครไม่สำเร็จ: " + error.message); return; }
+
+  alert("สมัครสมาชิกสำเร็จ! กรุณายืนยันอีเมลก่อนเข้าสู่ระบบ");
+}
+
+// login ครู
+async function loginTeacher() {
+  const email = document.getElementById("teacherEmail").value.trim();
+  const pass = document.getElementById("teacherPass").value.trim();
+
+  if (!email || !pass) { alert("กรอกอีเมลและรหัสผ่าน"); return; }
+
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password: pass });
+  if (error) { alert("เข้าสู่ระบบไม่สำเร็จ: " + error.message); return; }
+
+  if (!data.user.confirmed_at) {
+    alert("ยังไม่ได้ยืนยันอีเมล กรุณาตรวจสอบกล่องจดหมาย");
+    await supabase.auth.signOut();
+    return;
+  }
+
+  // check ว่า user มีใน table teachers หรือยัง
+  const { data: existing, error: err2 } = await supabase
+    .from("teachers")
+    .select("*")
+    .eq("id", data.user.id)
+    .single();
+
+  if (!existing) {
+    // insert ลง table teachers
+    const { error: err3 } = await supabase
+      .from("teachers")
+      .insert([{ id: data.user.id, email: data.user.email, name: data.user.email.split("@")[0] }]);
+    if (err3) { console.error(err3); alert("เพิ่ม teachers table ไม่สำเร็จ"); return; }
+  }
+
+  currentTeacher = data.user;
+  goToPage("teacherQuiz");
+}
+
+// logout ครู
+async function logoutTeacher(){
+  await supabase.auth.signOut();
+  currentTeacher=null;
+  goToPage("page2");
+}
+
+// save quiz
+async function saveQuiz(){
+  let q=document.getElementById("quizQuestion").value.trim();
+  let opts=[...Array(4)].map((_,i)=>document.getElementById(`opt${i+1}`).value.trim());
+  let correct=parseInt(document.getElementById("correctAns").value);
+  let timeLimit=parseInt(document.getElementById("timeLimit").value);
+  let exp=document.getElementById("quizExplanation").value.trim();
+  if(!q||opts.some(o=>!o)||correct===0||!timeLimit){ alert("กรอกข้อมูลให้ครบ"); return; }
+  let { error }=await supabase.from("quizzes").insert([{teacher_id:currentTeacher.id,question:q,options:opts,correct,time_limit:timeLimit,explanation:exp}]);
+  if(error){ alert(error.message); return; }
+  alert("บันทึกข้อสอบแล้ว"); loadTeacherQuizzes(); clearQuizInputs();
+}
+
+function clearQuizInputs(){
+  document.getElementById("quizQuestion").value="";
+  document.getElementById("quizExplanation").value="";
+  [1,2,3,4].forEach(i=>document.getElementById(`opt${i}`).value="");
+  document.getElementById("correctAns").value="0";
+  document.getElementById("timeLimit").value="";
+}
+
+// load quizzes ครู
+async function loadTeacherQuizzes(){
+  if(!currentTeacher) return;
+  let { data,error }=await supabase.from("quizzes").select("*").eq("teacher_id",currentTeacher.id).order("created_at",{ascending:false});
+  if(error){ console.error(error); return; }
+  quizzesCache=data;
+  let list=document.getElementById("quizList");
+  if(!data.length){ list.innerHTML="<i>ยังไม่มีข้อสอบ</i>"; return; }
+  list.innerHTML=data.map((q,i)=>`<div><b>Q${i+1}</b>: ${q.question} (เวลา ${q.time_limit} วิ)</div>`).join("");
+  // load scores
+  let { data:scores }=await supabase.from("student_scores").select("*").eq("teacher_id",currentTeacher.id).order("created_at",{ascending:false});
+  let sdiv=document.getElementById("scoresList");
+  sdiv.innerHTML=scores.map((s,i)=>`<div>${i+1}. ${s.student_name} คะแนน: ${s.score}/${s.total}</div>`).join("");
+}
+
+// load teachers สำหรับนักเรียน
+async function loadTeachers(){
+  let { data,error }=await supabase.from("teachers").select("id,name");
+  let sel=document.getElementById("chooseTeacher");
+  sel.innerHTML="<option value=''>เลือกครู</option>";
+  data.forEach(t=>sel.innerHTML+=`<option value="${t.id}">${t.name}</option>`);
+  console.log("Teachers data:", data, "Error:", error);
+}
+
+// student start quiz
+async function startQuiz(){
+  let name=document.getElementById("studentName").value.trim();
+  let teacherId=document.getElementById("chooseTeacher").value;
+  if(!name||!teacherId){ alert("กรอกชื่อและเลือกครู"); return; }
+  currentStudent=name; currentTeacherForStudent=teacherId; currentQIndex=0; studentAnswers=[];
+  let { data,error }=await supabase.from("quizzes").select("*").eq("teacher_id",teacherId).order("created_at",{ascending:true});
+  if(error||!data.length){ alert("ครูยังไม่มีข้อสอบ"); return; }
+  quizzesCache=data;
+  goToPage("studentQuiz");
+  renderQuestion();
+}
+
+// render question
+function renderQuestion(){
+  clearInterval(quizTimer);
+  let container=document.getElementById("studentQuestions");
+  container.innerHTML="";
+  if(currentQIndex>=quizzesCache.length){
+    saveStudentScore(); alert("เสร็จสิ้น!"); goToPage("studentNamePage"); return;
+  }
+  let q=quizzesCache[currentQIndex];
+  let div=document.createElement("div");
+  div.innerHTML=`<h3>Q${currentQIndex+1}: ${q.question}</h3>`+
+    q.options.map((o,i)=>`<button onclick="submitAnswer(${i+1})">${o}</button>`).join("<br>")+
+    `<br><small>เวลา: <span id="timerCount">${q.time_limit}</span> วิ</small>`;
+  container.appendChild(div);
+  timerCountdown=q.time_limit;
+  quizTimer=setInterval(()=>{
+    timerCountdown--; document.getElementById("timerCount").textContent=timerCountdown;
+    if(timerCountdown<=0){ clearInterval(quizTimer); studentAnswers.push(null); currentQIndex++; renderQuestion(); }
+  },1000);
+}
+
+function submitAnswer(opt){
+  clearInterval(quizTimer);
+  let q=quizzesCache[currentQIndex];
+  studentAnswers.push(opt);
+  if(opt===q.correct) alert("✅ ถูกต้อง");
+  else alert(`❌ ผิด! คำตอบที่ถูกคือ: ${q.options[q.correct-1]} \n ${q.explanation||"-"}`);
+  currentQIndex++; renderQuestion();
+}
+
+async function saveStudentScore(){
+  let correctCount=0;
+  let results=[];
+  quizzesCache.forEach((q,i)=>{
+    let ans=studentAnswers[i];
+    let isCorrect=(ans===q.correct);
+    if(isCorrect) correctCount++;
+    results.push({question:q.question,selected:ans,correct:q.correct,options:q.options,isCorrect});
+  });
+  let { error }=await supabase.from("student_scores").insert([{student_name:currentStudent,teacher_id:currentTeacherForStudent,score:correctCount,total:quizzesCache.length,results}]);
+  if(error) console.error(error);   
+}
+async function renderScoresPage() {
+  if (!currentTeacher) {
+    alert("กรุณาเข้าสู่ระบบครู");
+    return;
+  }
+
+  // ดึงคะแนนนักเรียนของครูคนนี้
+  const { data, error } = await supabase
+    .from("student_scores")
+    .select("*")
+    .eq("teacher_id", currentTeacher.id) // UUID string
+    .order("submitted_at", { ascending: false });
+
+  if (error) {
+    console.error("Error fetching student scores:", error);
+    return;
+  }
+
+  const scoresDiv = document.getElementById("scoresList");
+  if (!data || data.length === 0) {
+    scoresDiv.innerHTML = "<i>ยังไม่มีคะแนนนักเรียน</i>";
+    return;
+  }
+
+  // แสดงชื่อและคะแนนนักเรียน
+  scoresDiv.innerHTML = data.map((s, index) => {
+    return `
+      <div style="background:#f0f0f0; padding:10px; margin:5px; border-radius:8px;">
+        <b>${index + 1}. นักเรียน:</b> ${s.student_name}<br>
+        <b>คะแนน:</b> ${s.score} / ${s.total}<br>
+        <b>วันที่:</b> ${new Date(s.created_at).toLocaleString()}<br>
+        <details>
+          <summary>ดูรายละเอียดคำตอบ</summary>
+          ${s.results.map((r, idx) => `
+            <div style="margin:5px; padding:5px; background:${r.isCorrect ? 'lightgreen' : 'salmon'}; border-radius:6px;">
+              <b>Q${idx + 1}:</b> ${r.question} <br>
+              ตอบ: ${r.selected ? r.options[r.selected - 1] : '(ไม่ได้ตอบ)'}<br>
+              เฉลย: ${r.options[r.correct - 1]}<br>
+            </div>
+          `).join('')}
+        </details>
+      </div>
+    `;
+  }).join('');
+}
+
+
+// ทำให้เป็น global function (ถ้าอยู่ใน module)
+window.renderScoresPage = renderScoresPage;
+
+</script>
+</body>
+</html>
